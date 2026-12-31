@@ -1,0 +1,6 @@
+id,question,expected_answer,type,source,page,language
+1,What total expenditure does the Union government estimate for 2026-27?,"Rs 53,47,315 crore",text,union_budget_analysis_2026_27.pdf,,
+2,What fiscal deficit does the Centre target for 2026-27?,4.3% of GDP,text,union_budget_analysis_2026_27.pdf,,
+3,How much does the Centre transfer to states in 2026-27?,"Rs 26,20,769 crore",table,union_budget_analysis_2026_27.pdf,,
+4,What fiscal deficit is Telangana targeting for 2026-27?,"3% of GSDP (Rs 58,459 crore)",text,telangana_budget_analysis_2026_27.pdf,,
+5,How much will Telangana spend on its six guarantees in 2026-27?,"Rs 50,713 crore",text,telangana_budget_analysis_2026_27.pdf,,

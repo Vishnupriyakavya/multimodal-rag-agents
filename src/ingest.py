@@ -19,14 +19,25 @@ OCR_PROMPT = (
     'Output only the transcription, with no comments.'
 )
 
+VIS_PROMPT = (
+    'Look at this page. If it contains charts, graphs, flowcharts, diagrams, maps or infographics, '
+    'describe each one in detail. For charts: title, axes, units, key numbers and trends. '
+    'For flowcharts and diagrams: every box and arrow, in order, with the text inside each. '
+    'Do not describe ordinary paragraphs, tables or logos. '
+    'If the page has no chart or diagram, reply with exactly NONE.'
+)
+
+
 def load_cache():
     if CACHE_FILE.exists():
         return json.loads(CACHE_FILE.read_text(encoding='utf-8'))
     return {}
 
+
 def save_cache(cache):
     CACHE_FILE.parent.mkdir(exist_ok=True)
     CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding='utf-8')
+
 
 def chunk_text(text, size=800, overlap=150):
     chunks, start = [], 0
@@ -35,7 +46,9 @@ def chunk_text(text, size=800, overlap=150):
         start += size - overlap
     return chunks
 
+
 def split_table(md, max_chars=1500):
+    # long tables are split by rows, repeating the header in every part
     lines = md.strip().split('\n')
     if len(md) <= max_chars or len(lines) < 4:
         return [md]
@@ -51,6 +64,7 @@ def split_table(md, max_chars=1500):
         parts.append('\n'.join(header + cur))
     return parts
 
+
 def extract_tables(page):
     out = []
     try:
@@ -62,13 +76,15 @@ def extract_tables(page):
         print('  table extraction failed on page', page.number + 1, ':', e)
     return out
 
+
 def is_scanned(page):
     # almost no text, but the page contains an image
     return len(page.get_text().strip()) < 50 and len(page.get_images()) > 0
 
+
 def ocr_page(page, name, cache):
     key = name + '|' + str(page.number + 1)
-    if key in cache:
+    if key in cache and cache[key].strip():
         return cache[key]
     png = page.get_pixmap(dpi=150).tobytes('png')
     for attempt in range(3):
@@ -80,18 +96,13 @@ def ocr_page(page, name, cache):
             time.sleep(10 * (attempt + 1))
     else:
         return ''          # all retries failed; do not cache a failure
+    if not text.strip():
+        return ''          # empty reply; do not cache it, so it is retried next time
     cache[key] = text
     save_cache(cache)
     time.sleep(4)          # stay under the free-tier rate limit
     return text
 
-VIS_PROMPT = (
-    'Look at this page. If it contains charts, graphs, flowcharts, diagrams, maps or infographics, '
-    'describe each one in detail. For charts: title, axes, units, key numbers and trends. '
-    'For flowcharts and diagrams: every box and arrow, in order, with the text inside each. '
-    'Do not describe ordinary paragraphs, tables or logos. '
-    'If the page has no chart or diagram, reply with exactly NONE.'
-)
 
 def has_visual(page):
     # a large embedded image, or many vector drawing strokes (flowcharts are often vector)
@@ -108,9 +119,10 @@ def has_visual(page):
     except Exception:
         return False
 
+
 def caption_visuals(page, name, cache):
     key = name + '|' + str(page.number + 1) + '|vis'
-    if key in cache:
+    if key in cache and cache[key].strip():
         return cache[key]
     png = page.get_pixmap(dpi=150).tobytes('png')
     for attempt in range(3):
@@ -122,10 +134,13 @@ def caption_visuals(page, name, cache):
             time.sleep(10 * (attempt + 1))
     else:
         return ''          # do not cache a failure
+    if not text:
+        return ''          # empty reply; do not cache it
     cache[key] = text      # NONE is cached too, so a page is never checked twice
     save_cache(cache)
     time.sleep(4)
     return text
+
 
 def ingest_pdf(path, tables=True, ocr=True, visuals=True):
     doc = pymupdf.open(path)
@@ -165,3 +180,11 @@ def ingest_pdf(path, tables=True, ocr=True, visuals=True):
                    embeddings=embed_passages(texts))
     print('Ingested', name, '-', counts['text'], 'text,', counts['table'], 'table,',
           counts['scan'], 'scan,', counts['chart'], 'chart chunks')
+
+
+if __name__ == '__main__':
+    pdfs = sorted(Path('data/raw').glob('*.pdf'))
+    if not pdfs:
+        print('No PDFs found in data/raw')
+    for pdf in pdfs:
+        ingest_pdf(str(pdf))
